@@ -116,8 +116,9 @@ go vet ./...
 python3 tests/test_binary.py
 ```
 
-Latest run: **3/3 binary integration tests passed**. Evidence is in
-`test-artifacts/binary-summary.json`.
+Latest run: **3/3 binary integration tests passed**. Tests write evidence to
+`test-artifacts/binary-summary.json` (git-ignored). The generated GitHub
+one-liner was also verified live against the published v1.0.0 release asset.
 
 The tests run the real static binary and verify:
 
