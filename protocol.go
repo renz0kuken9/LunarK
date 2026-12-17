@@ -1,20 +1,14 @@
 package main
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"net"
 	"strconv"
 	"strings"
@@ -32,51 +26,6 @@ var tls12CipherSuites = []uint16{
 	tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
 	tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
 	tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
-}
-
-func newToken() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate token: %w", err)
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
-}
-
-func generateServerCertificate(advertise string) (tls.Certificate, string, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return tls.Certificate{}, "", fmt.Errorf("generate key: %w", err)
-	}
-	serialLimit := new(big.Int).Lsh(big.NewInt(1), 128)
-	serial, err := rand.Int(rand.Reader, serialLimit)
-	if err != nil {
-		return tls.Certificate{}, "", fmt.Errorf("generate serial: %w", err)
-	}
-	if serial.Sign() == 0 {
-		serial = big.NewInt(1)
-	}
-	now := time.Now()
-	tmpl := &x509.Certificate{
-		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "socat-enc ephemeral listener"},
-		NotBefore:             now.Add(-5 * time.Minute),
-		NotAfter:              now.Add(7 * 24 * time.Hour),
-		KeyUsage:              x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		BasicConstraintsValid: true,
-	}
-	if ip := net.ParseIP(advertise); ip != nil {
-		tmpl.IPAddresses = []net.IP{ip}
-	} else if advertise != "" {
-		tmpl.DNSNames = []string{advertise}
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		return tls.Certificate{}, "", fmt.Errorf("create certificate: %w", err)
-	}
-	sum := sha256.Sum256(der)
-	cert := tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
-	return cert, hex.EncodeToString(sum[:]), nil
 }
 
 // readLineRaw reads through a newline one byte at a time. This deliberately
@@ -168,7 +117,7 @@ func makeClientTLSConfig(expectedFP []byte) *tls.Config {
 		MinVersion:   tls.VersionTLS12,
 		CipherSuites: tls12CipherSuites,
 		// Standard chain/hostname verification is replaced by an exact
-		// SHA-256 pin of the listener's ephemeral leaf certificate.
+		// SHA-256 pin of the listener's embedded leaf certificate.
 		InsecureSkipVerify: true,
 		VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
 			if len(rawCerts) == 0 {

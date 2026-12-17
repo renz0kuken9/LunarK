@@ -96,8 +96,6 @@ class ListenerProc:
         self.master_fd, slave_fd = pty.openpty()
         fcntl.ioctl(slave_fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
         self.check_fd = os.dup(slave_fd)
-        self.fingerprint = None
-        self.token = None
         self.one_liner = None
         self.host_port = None
 
@@ -201,13 +199,9 @@ class ListenerProc:
                 if line.startswith("[*] Remote one-liner") and i + 1 < len(lines):
                     one_liner = lines[i + 1].strip()
                     break
-            fp_match = re.search(r"Server certificate SHA-256: ([0-9a-f]{64})", text)
-            if one_liner and fp_match and "Waiting for an authenticated connection" in text:
-                token_match = re.search(r"--token ([A-Za-z0-9_-]+)", one_liner)
-                host_match = re.search(r"/tmp/socat-enc connect '?([^' ]+)'? --fingerprint", one_liner)
-                if token_match and host_match and port_is_listening(self.port):
-                    self.fingerprint = fp_match.group(1)
-                    self.token = token_match.group(1)
+            host_match = re.search(r"&& /tmp/socat-enc (\S+)$", one_liner or "")
+            if one_liner and host_match and "Waiting for an authenticated connection" in text:
+                if port_is_listening(self.port):
                     self.one_liner = one_liner
                     self.host_port = host_match.group(1)
                     return
@@ -365,8 +359,8 @@ class RecordingRelay:
         self.done.set()
 
 
-def start_connector(host_port, fingerprint, token, extra_args=None, env=None):
-    args = [str(BIN), "connect", host_port, "--fingerprint", fingerprint, "--token", token]
+def start_connector(target, extra_args=None, env=None):
+    args = [str(BIN), target]
     if extra_args:
         args.extend(extra_args)
     return subprocess.Popen(
@@ -414,7 +408,7 @@ class BinaryTests(unittest.TestCase):
         self.assertTrue(version_proc.stdout.startswith("socat-enc "))
         help_proc = subprocess.run([str(BIN), "help"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10.0)
         self.assertEqual(help_proc.returncode, 0)
-        self.assertIn("socat-enc connect HOST:PORT", help_proc.stdout)
+        self.assertIn("socat-enc HOST[:PORT]", help_proc.stdout)
         missing = subprocess.run([str(BIN), "connect"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10.0)
         self.assertNotEqual(missing.returncode, 0)
         bad_fp = subprocess.run(
@@ -438,11 +432,11 @@ class BinaryTests(unittest.TestCase):
         host_port = listener.host_port
         self.assertEqual(host_port, f"127.0.0.1:{port}")
 
-        # A plaintext client that even knows the token must not get a shell.
+        # A plaintext client must not get a shell; TLS is required before auth.
         plain = socket.create_connection(("127.0.0.1", port), timeout=2.0)
         plain.settimeout(1.0)
         try:
-            plain.sendall(b"AUTH1 " + listener.token.encode() + b"\n")
+            plain.sendall(b"AUTH1 dummy-token\n")
             try:
                 plain.shutdown(socket.SHUT_WR)
             except OSError:
@@ -457,9 +451,8 @@ class BinaryTests(unittest.TestCase):
         self.assertIsNone(listener.proc.poll(), "listener died after a plaintext probe")
 
         wrong_fp = "00" * 32
-        self.assertNotEqual(wrong_fp, listener.fingerprint)
         bad_fp_proc = subprocess.run(
-            [str(BIN), "connect", host_port, "--fingerprint", wrong_fp, "--token", listener.token],
+            [str(BIN), "connect", host_port, "--fingerprint", wrong_fp],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10.0, env=base_env(),
         )
         self.assertNotEqual(bad_fp_proc.returncode, 0, "client accepted an unpinned certificate")
@@ -468,7 +461,7 @@ class BinaryTests(unittest.TestCase):
         self.assertIsNone(listener.proc.poll(), "listener died after a bad-fingerprint probe")
 
         bad_token_proc = subprocess.run(
-            [str(BIN), "connect", host_port, "--fingerprint", listener.fingerprint, "--token", "A" * 43],
+            [str(BIN), "connect", host_port, "--token", "A" * 43],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10.0, env=base_env(),
         )
         self.assertNotEqual(bad_token_proc.returncode, 0, "listener accepted a bad token")
@@ -477,7 +470,7 @@ class BinaryTests(unittest.TestCase):
         self.assertIsNone(listener.proc.poll(), "listener died after a bad-token probe")
 
         # Listener must still accept the correct credentials afterwards.
-        connector = start_connector(host_port, listener.fingerprint, listener.token, ["--verbose"], {"TERM": "dumb"})
+        connector = start_connector(host_port, ["--verbose"], {"TERM": "dumb"})
         self.addCleanup(cleanup_process, connector)
         listener.wait_raw(timeout=6.0)
         listener.read_available(0.02)
@@ -508,20 +501,17 @@ class BinaryTests(unittest.TestCase):
         self.addCleanup(listener.stop)
         listener.wait_ready()
 
-        # Generated one-liner should be self-contained and include all secrets/args.
+        # Generated one-liner should be minimal: no credential flags, no subcommand.
         self.assertIn(TEST_URL, listener.one_liner)
         self.assertIn("wget -qO /tmp/socat-enc", listener.one_liner)
         self.assertIn("chmod +x /tmp/socat-enc", listener.one_liner)
-        self.assertIn("/tmp/socat-enc connect", listener.one_liner)
-        self.assertIn(listener.host_port, listener.one_liner)
-        self.assertIn(listener.fingerprint, listener.one_liner)
-        self.assertIn(listener.token, listener.one_liner)
+        self.assertTrue(listener.one_liner.endswith(f"/tmp/socat-enc {listener.host_port}"), listener.one_liner)
+        for banned in ("--fingerprint", "--token", "--shell", " connect "):
+            self.assertNotIn(banned, listener.one_liner)
 
         relay = RecordingRelay(port)
         self.addCleanup(relay.close)
-        connector = start_connector(
-            f"127.0.0.1:{relay.port}", listener.fingerprint, listener.token, ["--verbose"], {"TERM": "dumb"}
-        )
+        connector = start_connector(f"127.0.0.1:{relay.port}", ["--verbose"], {"TERM": "dumb"})
         self.addCleanup(cleanup_process, connector)
         self.assertTrue(relay.connected.wait(5.0), f"relay never saw connection; listener={listener.output()!r}")
         self.assertIsNone(relay.error)

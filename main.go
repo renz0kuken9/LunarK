@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const version = "1.0.0"
+const version = "1.1.0"
 
 // defaultBinaryURL can be overridden at build time with:
 //
@@ -40,15 +40,16 @@ func run(args []string) (int, error) {
 	if strings.HasPrefix(args[0], "-") {
 		return runListen(args)
 	}
-	return 2, fmt.Errorf("unknown command %q (try 'socat-enc help')", args[0])
+	return runConnect(args)
 }
 
 func printUsage() {
 	fmt.Fprintf(os.Stdout, `socat-enc %s - encrypted interactive TTY listener and connector
 
 Usage:
-  socat-enc [listen] [flags]          Start the encrypted listener (default)
-  socat-enc connect HOST:PORT --fingerprint HEX --token TOKEN [flags]
+  socat-enc [listen] [flags]            Start the encrypted listener (default)
+  socat-enc HOST[:PORT] [flags]        Connect using the embedded pin/token
+  socat-enc connect HOST[:PORT] [flags] Explicit connect form
   socat-enc version
   socat-enc help
 
@@ -60,12 +61,13 @@ Listen flags:
                      (default %s)
 
 Connect flags:
-  --fingerprint HEX  SHA-256 fingerprint of the listener's TLS certificate
-  --token TOKEN      One-time authentication token from the listener
+  --fingerprint HEX  Optional override of the embedded certificate pin
+  --token TOKEN      Optional override of the embedded token
   --shell PATH       Shell to launch in the remote PTY (default "bash")
   --verbose          Print negotiated TLS version and cipher to stderr
 
-The listener creates an ephemeral TLS certificate and a one-time token on
-every run and prints a ready-to-paste, ropnop-style remote one-liner.
+Default connect port: 4444. The listener uses a fixed embedded TLS
+certificate/fingerprint and token, and prints a minimal remote one-liner with
+no credential or address flags; only HOST[:PORT] is needed remotely.
 `, version, defaultBinaryURL)
 }
