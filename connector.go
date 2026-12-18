@@ -77,8 +77,8 @@ func runConnect(args []string) (int, error) {
 		return 2, err
 	}
 	if help {
-		fmt.Fprintln(os.Stdout, "Usage: socat-enc HOST[:PORT] [--shell bash] [--verbose]")
-		fmt.Fprintln(os.Stdout, "   or: socat-enc connect HOST[:PORT] [--fingerprint HEX] [--token TOKEN] [--shell bash] [--verbose]")
+		fmt.Fprintln(os.Stdout, "Usage: LunarK HOST[:PORT] [--shell bash] [--verbose]")
+		fmt.Fprintln(os.Stdout, "   or: LunarK connect HOST[:PORT] [--fingerprint HEX] [--token TOKEN] [--shell bash] [--verbose]")
 		fmt.Fprintln(os.Stdout, "The embedded certificate fingerprint and token are used automatically; --fingerprint and --token override them.")
 		fmt.Fprintln(os.Stdout, "Without --shell, bash is preferred and sh/ash/dash/zsh are used as fallbacks (including standard absolute paths).")
 		return 0, nil

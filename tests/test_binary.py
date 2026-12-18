@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Integration tests for the single static socat-enc binary."""
+"""Integration tests for the single static LunarK binary."""
 import fcntl
 import json
 import os
@@ -21,9 +21,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = Path(os.environ.get("SOCAT_ENC_BIN", ROOT / "dist" / "socat-enc-linux-amd64")).resolve()
+BIN = Path(os.environ.get("LUNARK_BIN", ROOT / "dist" / "LunarK")).resolve()
 PROMPT = b"BINPROMPT_TTY> "
-TEST_URL = "https://example.invalid/socat-enc-linux-amd64"
+TEST_URL = "https://example.invalid/LunarK"
 
 
 def base_env(extra=None):
@@ -199,7 +199,7 @@ class ListenerProc:
                 if line.startswith("[*] Remote one-liner") and i + 1 < len(lines):
                     one_liner = lines[i + 1].strip()
                     break
-            host_match = re.search(r"&& /tmp/socat-enc (\S+)$", one_liner or "")
+            host_match = re.search(r"&& \./LunarK (\S+)$", one_liner or "")
             if one_liner and host_match and "Waiting for an authenticated connection" in text:
                 if port_is_listening(self.port):
                     self.one_liner = one_liner
@@ -405,10 +405,10 @@ class BinaryTests(unittest.TestCase):
     def test_help_version_and_argument_validation(self):
         version_proc = subprocess.run([str(BIN), "version"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10.0)
         self.assertEqual(version_proc.returncode, 0)
-        self.assertTrue(version_proc.stdout.startswith("socat-enc "))
+        self.assertTrue(version_proc.stdout.startswith("LunarK "))
         help_proc = subprocess.run([str(BIN), "help"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10.0)
         self.assertEqual(help_proc.returncode, 0)
-        self.assertIn("socat-enc HOST[:PORT]", help_proc.stdout)
+        self.assertIn("LunarK HOST[:PORT]", help_proc.stdout)
         missing = subprocess.run([str(BIN), "connect"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10.0)
         self.assertNotEqual(missing.returncode, 0)
         bad_fp = subprocess.run(
@@ -575,9 +575,10 @@ class BinaryTests(unittest.TestCase):
 
         # Generated one-liner should be minimal: no credential flags, no subcommand.
         self.assertIn(TEST_URL, listener.one_liner)
-        self.assertIn("wget -qO /tmp/socat-enc", listener.one_liner)
-        self.assertIn("chmod +x /tmp/socat-enc", listener.one_liner)
-        self.assertTrue(listener.one_liner.endswith(f"/tmp/socat-enc {listener.host_port}"), listener.one_liner)
+        self.assertIn("wget -qO ./LunarK", listener.one_liner)
+        self.assertIn("chmod +x ./LunarK", listener.one_liner)
+        self.assertNotIn("/tmp/", listener.one_liner)
+        self.assertTrue(listener.one_liner.endswith(f"./LunarK {listener.host_port}"), listener.one_liner)
         for banned in ("--fingerprint", "--token", "--shell", " connect "):
             self.assertNotIn(banned, listener.one_liner)
 
@@ -620,7 +621,7 @@ class BinaryTests(unittest.TestCase):
         self.assertIn(b"SIZE_37 111", seg, "local terminal size was not propagated to the remote PTY")
 
         # 2. Tab completion.
-        tab_dir = tempfile.mkdtemp(prefix="socat-enc-bin-tab-")
+        tab_dir = tempfile.mkdtemp(prefix="LunarK-bin-tab-")
         self.addCleanup(lambda: Path(tab_dir).exists() and __import__("shutil").rmtree(tab_dir, ignore_errors=True))
         tab_name = f"tabprobe_{lower_nonce}.dat"
         (Path(tab_dir) / tab_name).write_text("tab completion payload\n")

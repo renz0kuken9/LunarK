@@ -6,17 +6,17 @@ import (
 	"strings"
 )
 
-const version = "1.1.1"
+const version = "1.2.0"
 
 // defaultBinaryURL can be overridden at build time with:
 //
 //	-ldflags "-X main.defaultBinaryURL=https://..."
-var defaultBinaryURL = "https://github.com/renz0kuken9/socat-enc/releases/latest/download/socat-enc-linux-amd64"
+var defaultBinaryURL = "https://github.com/renz0kuken9/LunarK/releases/latest/download/LunarK"
 
 func main() {
 	code, err := run(os.Args[1:])
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "socat-enc: %v\n", err)
+		fmt.Fprintf(os.Stderr, "LunarK: %v\n", err)
 	}
 	os.Exit(code)
 }
@@ -31,7 +31,7 @@ func run(args []string) (int, error) {
 	case "connect":
 		return runConnect(args[1:])
 	case "version", "--version", "-version":
-		fmt.Printf("socat-enc %s\n", version)
+		fmt.Printf("LunarK %s\n", version)
 		return 0, nil
 	case "help", "--help", "-h":
 		printUsage()
@@ -44,14 +44,14 @@ func run(args []string) (int, error) {
 }
 
 func printUsage() {
-	fmt.Fprintf(os.Stdout, `socat-enc %s - encrypted interactive TTY listener and connector
+	fmt.Fprintf(os.Stdout, `LunarK %s - encrypted interactive TTY listener and connector
 
 Usage:
-  socat-enc [listen] [flags]            Start the encrypted listener (default)
-  socat-enc HOST[:PORT] [flags]        Connect using the embedded pin/token
-  socat-enc connect HOST[:PORT] [flags] Explicit connect form
-  socat-enc version
-  socat-enc help
+  LunarK [listen] [flags]            Start the encrypted listener (default)
+  LunarK HOST[:PORT] [flags]         Connect using the embedded pin/token
+  LunarK connect HOST[:PORT] [flags] Explicit connect form
+  LunarK version
+  LunarK help
 
 Listen flags:
   --bind ADDR        Bind address (default "0.0.0.0")
