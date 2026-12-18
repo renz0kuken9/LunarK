@@ -92,8 +92,11 @@ Listen flags:
 
 Connect flags:
 
-- `--shell PATH` — shell to run in the remote PTY (default `bash`, invoked as
-  `bash -li`)
+- `--shell PATH` — shell to run in the remote PTY. Without `--shell`, the
+  binary prefers `bash` and falls back to `sh`, `ash`, `dash`, or `zsh`. For
+  bare names it searches `PATH` and then `/bin`, `/usr/bin`, `/usr/local/bin`,
+  and `/system/bin`, so a restricted `PATH` does not break shell startup.
+  `bash` is launched as `-li`; non-bash shells are launched as `-i`.
 - `--verbose` — print negotiated TLS version/cipher and PTY size to stderr
 - `--fingerprint HEX` — optional override of the embedded SHA-256 pin
 - `--token TOKEN` — optional override of the embedded token
@@ -127,7 +130,7 @@ go test ./...
 python3 tests/test_binary.py
 ```
 
-Latest local run: Go unit tests pass and **3/3 binary integration tests pass**
+Latest local run: Go unit tests pass and **4/4 binary integration tests pass**
 in `tests/test_binary.py`. Tests write evidence to
 `test-artifacts/binary-summary.json` (git-ignored).
 
@@ -140,6 +143,9 @@ Verified behavior:
 - Full interactivity: `[ -t 0 ]`, TERM fallback, stderr merged into the PTY,
   37x111 window-size propagation, tab completion, up-arrow history, Ctrl-C
   interrupting `sleep 60` without dropping the session, and job control.
+- Shell resolution works when `PATH` does not contain `bash`: the connector
+  finds `/bin/bash` (or `/usr/bin/bash`) directly, and an explicit `/bin/sh`
+  fallback starts an interactive PTY with `-i`.
 - A recording TCP relay sees complete TLS records (handshake +
   ChangeCipherSpec + application_data) and no plaintext canaries; negotiated
   **TLS 1.3 / TLS_AES_128_GCM_SHA256**.
@@ -165,6 +171,7 @@ The earlier per-run mTLS socat scripts and tests remain in `scripts/` and
   custom client.
 - Connection metadata (peer IPs, ports, timing, packet sizes) remains visible
   to a network observer.
-- The remote side needs `wget` or `curl`, `chmod`, an executable `/tmp`, and
-  `bash` (or `--shell`).
+- The remote side needs `wget` or `curl`, `chmod`, an executable `/tmp`, and a
+  POSIX shell (`bash` is preferred; `sh`, `ash`, `dash`, and `zsh` are fallback
+  candidates, or use `--shell PATH`).
 - Use only on systems you own or are explicitly authorized to test.

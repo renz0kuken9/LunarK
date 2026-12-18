@@ -495,6 +495,78 @@ class BinaryTests(unittest.TestCase):
         self.assertEqual(listener_rc, 0, f"listener failed: {bytes(listener.buffer)!r}")
         self.assertIn("TLS 1.", target_log)
 
+    def test_shell_resolution_without_bash_in_path_and_sh_fallback(self):
+        # Part 1: PATH has no bash at all, matching a common reverse-shell
+        # target. The connector must find an absolute shell and still start.
+        port = reserve_port()
+        listener = ListenerProc(port)
+        self.addCleanup(listener.stop)
+        listener.wait_ready()
+        connector = start_connector(listener.host_port, ["--verbose"], {"TERM": "dumb", "PATH": "/nonexistent"})
+        self.addCleanup(cleanup_process, connector)
+        listener.wait_raw(timeout=6.0)
+
+        listener.read_available(0.02)
+        start = len(listener.buffer)
+        listener.send(b"PS1='BINPROMPT_''TTY> '\n")
+        listener.wait_for(PROMPT, start, timeout=10.0)
+        nonce = secrets.token_hex(6).upper()
+        marker = f"PATH_OK_{nonce}".encode()
+        listener.read_available(0.02)
+        start = len(listener.buffer)
+        cmd = f"printf 'PATH_%s\\n' OK_{nonce}; [ -t 0 ] && printf 'PATH_%s\\n' TTY_YES\n".encode()
+        listener.send(cmd)
+        match = listener.wait_for(marker, start, timeout=8.0)
+        listener.wait_for(PROMPT, match.end(), timeout=8.0)
+        segment = bytes(listener.buffer[start:])
+        self.assertIn(b"PATH_TTY_YES", segment)
+        self.assertNotIn(b"executable file not found", segment)
+
+        listener.read_available(0.02)
+        listener.send(b"exit\n")
+        target_out, target_err = connector.communicate(timeout=10.0)
+        listener_rc = listener.wait_exit(timeout=10.0)
+        target_log = target_err.decode("utf-8", "replace")
+        self.assertEqual(connector.returncode, 0, f"connector failed without bash in PATH: {target_log}")
+        self.assertEqual(listener_rc, 0, f"listener failed: {bytes(listener.buffer)!r}")
+        self.assertRegex(target_log, r"starting /\S+ -[li]")
+        self.assertIn("starting /", target_log)
+
+        # Part 2: explicit non-bash shell fallback runs with -i instead of -li.
+        port2 = reserve_port()
+        listener2 = ListenerProc(port2)
+        self.addCleanup(listener2.stop)
+        listener2.wait_ready()
+        connector2 = start_connector(
+            listener2.host_port, ["--verbose", "--shell", "/bin/sh"], {"TERM": "dumb"}
+        )
+        self.addCleanup(cleanup_process, connector2)
+        listener2.wait_raw(timeout=6.0)
+
+        sh_prompt = b"SHPROMPT_TTY> "
+        listener2.read_available(0.02)
+        start2 = len(listener2.buffer)
+        listener2.send(b"PS1='SHPROMPT_''TTY> '\n")
+        listener2.wait_for(sh_prompt, start2, timeout=10.0)
+        nonce2 = secrets.token_hex(6).upper()
+        marker2 = f"SH_OK_{nonce2}".encode()
+        listener2.read_available(0.02)
+        start2 = len(listener2.buffer)
+        cmd2 = f"printf 'SH_%s\\n' OK_{nonce2}; [ -t 0 ] && printf 'SH_%s\\n' TTY_YES\n".encode()
+        listener2.send(cmd2)
+        match2 = listener2.wait_for(marker2, start2, timeout=8.0)
+        listener2.wait_for(sh_prompt, match2.end(), timeout=8.0)
+        self.assertIn(b"SH_TTY_YES", bytes(listener2.buffer[start2:]))
+
+        listener2.read_available(0.02)
+        listener2.send(b"exit\n")
+        target_out2, target_err2 = connector2.communicate(timeout=10.0)
+        listener_rc2 = listener2.wait_exit(timeout=10.0)
+        target_log2 = target_err2.decode("utf-8", "replace")
+        self.assertEqual(connector2.returncode, 0, f"sh fallback failed: {target_log2}")
+        self.assertEqual(listener_rc2, 0, f"listener failed: {bytes(listener2.buffer)!r}")
+        self.assertIn("/sh -i", target_log2)
+
     def test_encrypted_interactive_pty_and_wire(self):
         port = reserve_port()
         listener = ListenerProc(port)

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -82,5 +84,59 @@ func TestMinimalOneLiner(t *testing.T) {
 		if strings.Contains(line, banned) {
 			t.Fatalf("one-liner should not contain %q: %s", banned, line)
 		}
+	}
+}
+
+func TestResolveShellFallsBackOutsidePath(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	path, err := resolveShell("")
+	if err != nil {
+		t.Fatalf("resolveShell with empty PATH: %v", err)
+	}
+	switch filepath.Base(path) {
+	case "bash", "sh", "ash", "dash", "zsh":
+	default:
+		t.Fatalf("resolveShell returned unexpected shell %q", path)
+	}
+
+	if _, err := resolveShell("definitely-not-a-real-shell-xyz"); err == nil {
+		t.Fatal("resolveShell accepted a nonexistent explicit shell")
+	}
+
+	path, err = resolveFirstShell([]string{"definitely-not-a-real-shell-xyz", "sh"})
+	if err != nil {
+		t.Fatalf("resolveFirstShell fallback: %v", err)
+	}
+	if filepath.Base(path) != "sh" {
+		t.Fatalf("resolveFirstShell fallback = %q, want sh", path)
+	}
+}
+
+func TestFindExecutableAndShellArgs(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	script := filepath.Join(dir, "custom-shell")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := findExecutable("custom-shell"); !ok || got != script {
+		t.Fatalf("findExecutable(custom-shell) = %q, %v; want %q, true", got, ok, script)
+	}
+	if got, ok := findExecutable(script); !ok || got != script {
+		t.Fatalf("findExecutable(abs path) = %q, %v; want %q, true", got, ok, script)
+	}
+	if _, ok := findExecutable(filepath.Join(dir, "missing")); ok {
+		t.Fatal("findExecutable found a nonexistent path")
+	}
+
+	if args := shellArgs("/bin/bash"); len(args) != 1 || args[0] != "-li" {
+		t.Fatalf("shellArgs(bash) = %v, want [-li]", args)
+	}
+	if args := shellArgs("/bin/sh"); len(args) != 1 || args[0] != "-i" {
+		t.Fatalf("shellArgs(sh) = %v, want [-i]", args)
+	}
+	if args := shellArgs("/usr/bin/dash"); len(args) != 1 || args[0] != "-i" {
+		t.Fatalf("shellArgs(dash) = %v, want [-i]", args)
 	}
 }

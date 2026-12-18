@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const version = "1.1.0"
+const version = "1.1.1"
 
 // defaultBinaryURL can be overridden at build time with:
 //
@@ -63,7 +63,8 @@ Listen flags:
 Connect flags:
   --fingerprint HEX  Optional override of the embedded certificate pin
   --token TOKEN      Optional override of the embedded token
-  --shell PATH       Shell to launch in the remote PTY (default "bash")
+  --shell PATH       Shell to launch in the remote PTY (default: auto-detect
+                     bash, then sh/ash/dash/zsh, including /bin and /usr/bin)
   --verbose          Print negotiated TLS version and cipher to stderr
 
 Default connect port: 4444. The listener uses a fixed embedded TLS
